@@ -5,8 +5,14 @@ import { isGoalPending } from '@/sports/scoreboardState'
 import { getSportModule } from '@/sports/registry'
 import { penaltyTypeLabel } from '@/data/penaltyCatalog'
 import { findPlayerById, findPlayerByNumber, playerLabel } from '@/utils/roster'
-import type { OverlayScoreboardStyle } from '@/config/scoreboardStyles'
-import { DEFAULT_OVERLAY_SCOREBOARD_STYLE } from '@/config/scoreboardStyles'
+import type {
+  OverlayCompactAlign,
+  OverlayScoreboardStyle,
+} from '@/config/scoreboardStyles'
+import {
+  DEFAULT_OVERLAY_COMPACT_ALIGN,
+  DEFAULT_OVERLAY_SCOREBOARD_STYLE,
+} from '@/config/scoreboardStyles'
 import {
   accumulatedFoulsInPeriod,
   activeExclusions,
@@ -34,6 +40,10 @@ const props = withDefaults(
     overlay?: boolean
     /** Variante visual del overlay OBS (extensible). */
     overlayStyle?: OverlayScoreboardStyle
+    /** Alineación del overlay compacto (izquierda / centro / derecha). */
+    overlayCompactAlign?: OverlayCompactAlign
+    /** Aviso de gol/falta de ejemplo (playground). */
+    overlayPreview?: 'goal' | 'foul' | null
     /** Marcador grande para TV / cancha. Live usa el diseño responsivo. */
     tv?: boolean
     /** Variante clara del marcador TV clásico. */
@@ -50,6 +60,8 @@ const props = withDefaults(
   }>(),
   {
     overlayStyle: DEFAULT_OVERLAY_SCOREBOARD_STYLE,
+    overlayCompactAlign: DEFAULT_OVERLAY_COMPACT_ALIGN,
+    overlayPreview: null,
     tvShowPeriod: undefined,
     tvShowPenalties: undefined,
   },
@@ -154,11 +166,40 @@ const localShotTotals = computed(() => shotTotals('local'))
 const visitShotTotals = computed(() => shotTotals('visit'))
 
 const TEAM_NAME_MAX = 18
+const TEAM_CODE_SKIP = new Set(['DE', 'DEL', 'LA', 'EL', 'LOS', 'LAS', 'THE', 'OF'])
 
 function truncateTeamName(name: string): string {
   const cleaned = name.trim()
   if (cleaned.length <= TEAM_NAME_MAX) return cleaned
   return `${cleaned.slice(0, TEAM_NAME_MAX)}…`
+}
+
+/** Código de 3 letras para el overlay compacto (p. ej. Star Lions → SLI). */
+function teamTrigram(name: string): string {
+  const words = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word && !TEAM_CODE_SKIP.has(word))
+  if (!words.length) return 'EQP'
+  if (words.length === 1) {
+    const word = words[0]
+    return word.slice(0, 3).padEnd(3, word[0] ?? 'X')
+  }
+  if (words.length === 2) return `${words[0][0]}${words[1].slice(0, 2)}`.slice(0, 3)
+  return words
+    .slice(0, 3)
+    .map((word) => word[0])
+    .join('')
+}
+
+const overlayCompact = computed(() => props.overlayStyle === 'compact')
+
+function overlayTeamLabel(name: string): string {
+  return overlayCompact.value ? teamTrigram(name) : truncateTeamName(name)
 }
 
 function formatGoalPeriod(period: number): string {
@@ -417,6 +458,38 @@ const penaltyBanner = computed(() => {
   }
 })
 
+function previewRosterPlayer(team: 'local' | 'visit'): string {
+  const roster = team === 'local' ? props.state.rosterLocal : props.state.rosterVisit
+  const player = roster[0]
+  return player ? playerLabel(player) : 'Jugador'
+}
+
+const previewGoalBanner = computed(() => {
+  if (props.overlayPreview !== 'goal') return null
+  return {
+    team: 'local' as const,
+    teamName: truncateTeamName(props.state.localTeam),
+    scorer: previewRosterPlayer('local'),
+    assist: null as string | null,
+    minute: clock.value,
+  }
+})
+
+const previewPenaltyBanner = computed(() => {
+  if (props.overlayPreview !== 'foul') return null
+  return {
+    team: 'visit' as const,
+    teamName: truncateTeamName(props.state.visitTeam),
+    player: previewRosterPlayer('visit'),
+    type: 'Menor',
+    duration: '1:30',
+    infraction: null as string | null,
+  }
+})
+
+const shownGoalBanner = computed(() => goalBanner.value ?? previewGoalBanner.value)
+const shownPenaltyBanner = computed(() => penaltyBanner.value ?? previewPenaltyBanner.value)
+
 const cardBanner = computed(() => {
   if (!activeCardId.value) return null
   const card = (props.state.footballCards ?? []).find(
@@ -466,8 +539,12 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
 <template>
   <!-- NHL-style broadcast bug (OBS overlay) -->
   <div
-    v-if="overlay && overlayStyle === 'bug'"
+    v-if="overlay && (overlayStyle === 'bug' || overlayStyle === 'compact')"
     class="nhl-bug"
+    :class="{
+      'nhl-bug--compact': overlayCompact,
+      [`nhl-bug--align-${overlayCompactAlign}`]: overlayCompact,
+    }"
     v-bind="$attrs"
     :style="{
       '--local': state.localColor || '#3da5ff',
@@ -475,17 +552,7 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
     }"
   >
     <div class="nhl-bug__row">
-      <div class="nhl-bug__side nhl-bug__side--local">
-        <div v-if="localPenalties.length" class="nhl-bug__timers">
-          <span
-            v-for="(penalty, index) in localPenalties"
-            :key="`local-${index}`"
-            class="nhl-bug__timer"
-          >
-            {{ formatPenaltyShort(penalty, 'local') }}
-          </span>
-        </div>
-      </div>
+      <div class="nhl-bug__side nhl-bug__side--local" />
 
       <div class="nhl-bug__stack">
       <div class="nhl-bug__bar">
@@ -499,10 +566,14 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
               class="nhl-bug__logo-img"
             />
           </div>
-          <span class="nhl-bug__name">{{ truncateTeamName(state.localTeam) }}</span>
+          <span
+            class="nhl-bug__name"
+            :class="{ 'nhl-bug__name--code': overlayCompact }"
+            :title="state.localTeam"
+          >{{ overlayTeamLabel(state.localTeam) }}</span>
           <span
             class="nhl-bug__score"
-            :class="{ 'nhl-bug__score--penalty': localPenalties.length > 0 }"
+            :class="{ 'nhl-bug__score--penalty': !overlayCompact && localPenalties.length > 0 }"
           >
             {{ state.goalLocal }}
           </span>
@@ -520,7 +591,7 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
           <span class="nhl-bug__clock" :class="{ 'nhl-bug__clock--paused': state.isPaused }">
             {{ clock }}
           </span>
-          <span v-if="state.matchCategory" class="nhl-bug__category">
+          <span v-if="state.matchCategory && !overlayCompact" class="nhl-bug__category">
             {{ state.matchCategory }}
           </span>
         </div>
@@ -528,11 +599,15 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
         <div class="nhl-bug__team nhl-bug__team--visit">
           <span
             class="nhl-bug__score"
-            :class="{ 'nhl-bug__score--penalty': visitPenalties.length > 0 }"
+            :class="{ 'nhl-bug__score--penalty': !overlayCompact && visitPenalties.length > 0 }"
           >
             {{ state.goalVisit }}
           </span>
-          <span class="nhl-bug__name nhl-bug__name--visit">{{ truncateTeamName(state.visitTeam) }}</span>
+          <span
+            class="nhl-bug__name nhl-bug__name--visit"
+            :class="{ 'nhl-bug__name--code': overlayCompact }"
+            :title="state.visitTeam"
+          >{{ overlayTeamLabel(state.visitTeam) }}</span>
           <div class="nhl-bug__logo">
             <img
               v-if="state.visitLogo"
@@ -542,6 +617,30 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
             />
           </div>
           <span class="nhl-bug__accent nhl-bug__accent--visit" />
+        </div>
+      </div>
+
+      <div
+        v-if="localPenalties.length || visitPenalties.length"
+        class="nhl-bug__penalty-row"
+      >
+        <div class="nhl-bug__timers nhl-bug__timers--local">
+          <span
+            v-for="(penalty, index) in localPenalties"
+            :key="`local-${index}`"
+            class="nhl-bug__timer"
+          >
+            {{ formatPenaltyShort(penalty, 'local') }}
+          </span>
+        </div>
+        <div class="nhl-bug__timers nhl-bug__timers--visit">
+          <span
+            v-for="(penalty, index) in visitPenalties"
+            :key="`visit-${index}`"
+            class="nhl-bug__timer"
+          >
+            {{ formatPenaltyShort(penalty, 'visit') }}
+          </span>
         </div>
       </div>
 
@@ -590,32 +689,32 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
       <div class="nhl-bug__banners">
     <Transition name="nhl-goal">
       <div
-        v-if="goalBanner"
+        v-if="shownGoalBanner"
         class="nhl-bug__goal"
-        :class="`nhl-bug__goal--${goalBanner.team}`"
+        :class="`nhl-bug__goal--${shownGoalBanner.team}`"
       >
         <span class="nhl-bug__goal-tag">GOL</span>
-        <span class="nhl-bug__goal-team">{{ goalBanner.teamName }}</span>
-        <span class="nhl-bug__goal-scorer">{{ goalBanner.scorer }}</span>
-        <span v-if="goalBanner.assist" class="nhl-bug__goal-assist">
-          A {{ goalBanner.assist }}
+        <span class="nhl-bug__goal-team">{{ shownGoalBanner.teamName }}</span>
+        <span class="nhl-bug__goal-scorer">{{ shownGoalBanner.scorer }}</span>
+        <span v-if="shownGoalBanner.assist" class="nhl-bug__goal-assist">
+          A {{ shownGoalBanner.assist }}
         </span>
-        <span class="nhl-bug__goal-minute">{{ goalBanner.minute }}</span>
+        <span class="nhl-bug__goal-minute">{{ shownGoalBanner.minute }}</span>
       </div>
     </Transition>
 
     <Transition name="nhl-goal">
       <div
-        v-if="penaltyBanner"
+        v-if="shownPenaltyBanner"
         class="nhl-bug__goal nhl-bug__goal--penalty"
-        :class="`nhl-bug__goal--${penaltyBanner.team}`"
+        :class="`nhl-bug__goal--${shownPenaltyBanner.team}`"
       >
         <span class="nhl-bug__goal-tag nhl-bug__goal-tag--penalty">FALTA</span>
-        <span class="nhl-bug__goal-team">{{ penaltyBanner.teamName }}</span>
-        <span class="nhl-bug__goal-scorer">{{ penaltyBanner.player }}</span>
-        <span class="nhl-bug__goal-assist">{{ penaltyBanner.type }}</span>
-        <span v-if="penaltyBanner.infraction" class="nhl-bug__goal-assist">
-          · {{ penaltyBanner.infraction }}
+        <span class="nhl-bug__goal-team">{{ shownPenaltyBanner.teamName }}</span>
+        <span class="nhl-bug__goal-scorer">{{ shownPenaltyBanner.player }}</span>
+        <span class="nhl-bug__goal-assist">{{ shownPenaltyBanner.type }}</span>
+        <span v-if="shownPenaltyBanner.infraction" class="nhl-bug__goal-assist">
+          · {{ shownPenaltyBanner.infraction }}
         </span>
       </div>
     </Transition>
@@ -652,17 +751,7 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
       </div>
       </div>
 
-      <div class="nhl-bug__side nhl-bug__side--visit">
-        <div v-if="visitPenalties.length" class="nhl-bug__timers">
-          <span
-            v-for="(penalty, index) in visitPenalties"
-            :key="`visit-${index}`"
-            class="nhl-bug__timer"
-          >
-            {{ formatPenaltyShort(penalty, 'visit') }}
-          </span>
-        </div>
-      </div>
+      <div class="nhl-bug__side nhl-bug__side--visit" />
     </div>
   </div>
 
@@ -1176,10 +1265,26 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
   }
 }
 
+.nhl-bug__penalty-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 0 var(--bug-pad-x);
+  position: relative;
+  z-index: 1;
+}
+
 .nhl-bug__timers {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1 1 0;
+
+  &--visit {
+    align-items: flex-end;
+  }
 }
 
 .nhl-bug__timer {
@@ -1188,11 +1293,16 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
   letter-spacing: 0.05em;
   color: #fff;
   background: rgba(255, 55, 70, 0.9);
-  padding: 0.2rem 0.5rem;
-  border-radius: 3px;
+  margin-top: -1px;
+  padding: 0.18rem 0.45rem 0.16rem;
+  border-radius: 0 0 3px 3px;
   line-height: 1.2;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.nhl-bug__stack:has(.nhl-bug__penalty-row) .nhl-bug__banners {
+  top: calc(var(--bug-height) + 1.65rem);
 }
 
 .nhl-bug__stack {
@@ -2282,6 +2392,40 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
   }
 }
 
+@media (max-width: 768px) and (orientation: landscape) {
+  .scoreboard__main {
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: none;
+  }
+
+  .scoreboard__center {
+    order: 0;
+  }
+
+  .scoreboard__team-top--visit {
+    flex-direction: row;
+  }
+
+  .scoreboard__team-identity--visit {
+    justify-content: flex-end;
+    flex-direction: row;
+  }
+
+  .scoreboard__team-meta--visit {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .scoreboard--live .scoreboard__team--visit .scoreboard__team-name,
+  .scoreboard--live .scoreboard__team--visit .scoreboard__team-label {
+    text-align: right;
+  }
+
+  .scoreboard__team-details {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 480px) {
   .nhl-bug {
     --bug-height: 44px;
@@ -2320,5 +2464,66 @@ function formatPenaltyLive(penalty: TeamPenalty, team: 'local' | 'visit'): strin
   .nhl-bug__goal-assist {
     display: none;
   }
+}
+
+.nhl-bug--compact {
+  --bug-gap: 0.48rem;
+  --bug-pad-x: 0.5rem;
+  --bug-center-min: 6.1rem;
+  --bug-center-pad: 0.7rem;
+}
+
+.nhl-bug--compact .nhl-bug__side {
+  display: none;
+}
+
+.nhl-bug--compact .nhl-bug__stack {
+  width: max-content;
+  max-width: min(520px, 92vw);
+}
+
+.nhl-bug--compact .nhl-bug__bar {
+  width: max-content;
+  grid-template-columns: auto auto auto;
+}
+
+.nhl-bug--compact .nhl-bug__name--code {
+  flex: 0 0 auto;
+  width: 2.7em;
+  letter-spacing: 0.12em;
+  text-align: center;
+  overflow: visible;
+}
+
+.nhl-bug--compact .nhl-bug__name--visit {
+  text-align: center;
+}
+
+.nhl-bug--compact .nhl-bug__banners {
+  left: 50%;
+  right: auto;
+  width: var(--bug-goal-width);
+  max-width: var(--bug-goal-max);
+  transform: translateX(-50%);
+}
+
+.nhl-bug--align-left .nhl-bug__row {
+  justify-content: flex-start;
+}
+
+.nhl-bug--align-right .nhl-bug__row {
+  justify-content: flex-end;
+}
+
+.nhl-bug--align-left {
+  padding-left: 1rem;
+}
+
+.nhl-bug--align-right {
+  padding-right: 1rem;
+}
+
+.nhl-bug--compact .nhl-bug__goal {
+  width: 100%;
 }
 </style>

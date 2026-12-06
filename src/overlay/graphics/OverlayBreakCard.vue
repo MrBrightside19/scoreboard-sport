@@ -27,7 +27,7 @@ function eventLabel(row: OverlayEventRow): string {
     <article class="og__card">
       <header class="og__top">
         <h1 class="og__title">{{ model.heading }}</h1>
-        <p class="og__meta">{{ model.sportLabel }}</p>
+        <p v-if="model.clock" class="og__clock">{{ model.clock }}</p>
       </header>
 
       <div class="og__score-row">

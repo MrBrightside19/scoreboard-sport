@@ -23,12 +23,14 @@ import { resetScoreboardPlay } from '@/sports/scoreboardState'
 import { getLiveClockUpdateMs } from '@/config/poll'
 import { buildAppUrl, tournamentBoardPath } from '@/utils/appUrl'
 import { operatorHomeRouteName } from '@/utils/mobileMesa'
+import { useOverlayGraphicControls } from '@/composables/useOverlayGraphicControls'
 
 export function useMatchOperatorSession() {
   const route = useRoute()
   const router = useRouter()
   const store = useScoreboardStore()
   const auth = useAuthStore()
+  const overlayGraphics = useOverlayGraphicControls()
 
   const matchId = computed(
     () => (route.query.matchId as string) || readMatchIdFromStorage() || '',
@@ -222,6 +224,7 @@ export function useMatchOperatorSession() {
       publishDebounceTimer = null
     }
     try {
+      overlayGraphics.applyFinalGraphic()
       store.syncElapsedAndPause()
       const tm = await fetchTournamentMatchByMatchId(matchId.value)
       if (tm) await finishTournamentMatch(tm, store.state)
@@ -394,5 +397,6 @@ export function useMatchOperatorSession() {
     saveCurrentMatch,
     resetCurrentMatch,
     copyLink,
+    ...overlayGraphics,
   }
 }

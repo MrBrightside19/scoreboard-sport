@@ -18,7 +18,6 @@ export interface OverlayLineupPlayer {
 
 export interface OverlayLineupModel {
   sport: SportId
-  sportLabel: string
   category: string
   local: OverlayTeamSide
   visit: OverlayTeamSide
@@ -51,8 +50,9 @@ export interface OverlayStatRow {
 
 export interface OverlayBreakModel {
   sport: SportId
-  sportLabel: string
   heading: string
+  /** Reloj de descanso (como el overlay en intermission). No se muestra en el card final. */
+  clock?: string
   local: OverlayTeamSide
   visit: OverlayTeamSide
   stats: OverlayStatRow[]

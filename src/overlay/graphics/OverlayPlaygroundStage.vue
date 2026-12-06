@@ -5,13 +5,22 @@ import OverlayBreakCard from '@/overlay/graphics/OverlayBreakCard.vue'
 import { PLAYGROUND_BREAKS, PLAYGROUND_FINALS, PLAYGROUND_LINEUPS } from '@/overlay/graphics/mockData'
 import { playgroundLiveState } from '@/overlay/graphics/liveState'
 import type { PlaygroundPhase } from '@/overlay/graphics/session'
+import type { OverlayScoreboardStyle } from '@/config/scoreboardStyles'
 import { getSportUi } from '@/sports/ui'
 import type { SportId } from '@/types/sport'
 
-const props = defineProps<{
-  sport: SportId
-  phase: PlaygroundPhase
-}>()
+const props = withDefaults(
+  defineProps<{
+    sport: SportId
+    phase: PlaygroundPhase
+    overlayStyle?: OverlayScoreboardStyle
+    overlayPreview?: 'goal' | 'foul' | null
+  }>(),
+  {
+    overlayStyle: 'bug',
+    overlayPreview: null,
+  },
+)
 
 const overlay = computed(() => getSportUi(props.sport).Overlay)
 const liveState = computed(() => playgroundLiveState(props.sport))
@@ -28,6 +37,8 @@ const liveState = computed(() => playgroundLiveState(props.sport))
       :is="overlay"
       :state="liveState"
       :display-time="liveState.timeGame"
+      :overlay-style="overlayStyle"
+      :overlay-preview="overlayPreview"
     />
     <OverlayBreakCard
       v-else-if="phase === 'break'"

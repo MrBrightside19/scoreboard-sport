@@ -402,6 +402,11 @@ function isSelected(id: string): boolean {
   --bug-clock: 1.2rem;
 }
 
+.style-picker__preview--overlay :deep(.nhl-bug--compact) {
+  width: max-content;
+  max-width: 100%;
+}
+
 .style-picker__preview--overlay :deep(.futsal-overlay),
 .style-picker__preview--overlay :deep(.bball-overlay),
 .style-picker__preview--overlay :deep(.football-overlay) {

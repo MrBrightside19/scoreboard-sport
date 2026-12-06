@@ -3,11 +3,17 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import OverlayPlaygroundStage from '@/overlay/graphics/OverlayPlaygroundStage.vue'
 import {
+  parsePlaygroundBanner,
   parsePlaygroundPhase,
   readPlaygroundSession,
   writePlaygroundSession,
+  type PlaygroundBanner,
   type PlaygroundPhase,
 } from '@/overlay/graphics/session'
+import {
+  normalizeOverlayScoreboardStyle,
+  type OverlayScoreboardStyle,
+} from '@/config/scoreboardStyles'
 import { SPORTS, parseSportId, type SportId } from '@/types/sport'
 import { buildAppUrl } from '@/utils/appUrl'
 
@@ -19,6 +25,17 @@ const PHASES: { id: PlaygroundPhase; label: string; hint: string }[] = [
   { id: 'live', label: 'Partido', hint: 'Marcador overlay' },
   { id: 'break', label: 'Descanso', hint: 'Estadísticas del primer tiempo' },
   { id: 'final', label: 'Finalizar partido', hint: 'Estadísticas de todo el partido' },
+]
+
+const OVERLAY_VARIANTS: { id: OverlayScoreboardStyle; label: string }[] = [
+  { id: 'bug', label: 'Completo' },
+  { id: 'compact', label: 'Compacto' },
+]
+
+const BANNER_VARIANTS: { id: PlaygroundBanner; label: string }[] = [
+  { id: 'off', label: 'Ninguno' },
+  { id: 'goal', label: 'Gol' },
+  { id: 'foul', label: 'Falta' },
 ]
 
 const route = useRoute()
@@ -36,10 +53,24 @@ const phase = computed(() => {
   const raw = route.query.phase ?? route.query.card
   return raw != null ? parsePlaygroundPhase(raw) : stored.phase
 })
+const overlayStyle = computed(() =>
+  typeof route.query.overlay === 'string'
+    ? normalizeOverlayScoreboardStyle(route.query.overlay)
+    : stored.overlayStyle,
+)
+const banner = computed(() =>
+  typeof route.query.banner === 'string'
+    ? parsePlaygroundBanner(route.query.banner)
+    : stored.banner,
+)
+const overlayPreview = computed(() => (banner.value === 'off' ? null : banner.value))
 
 const obsUrl = computed(() => buildAppUrl('/overlay/playground'))
 
 const notes = computed(() => {
+  if (phase.value === 'live' && overlayStyle.value === 'compact') {
+    return 'Marcador compacto: misma altura, barra más corta. Logos, 3 letras, periodo, reloj y goles. En fútbol se mantienen las amarillas. Los avisos de gol y falta siguen a tamaño completo.'
+  }
   const current = PHASES.find((item) => item.id === phase.value)
   return current?.hint ?? ''
 })
@@ -49,16 +80,37 @@ function queryWithoutLegacyCard() {
   return rest
 }
 
+function playgroundQuery(
+  next: Partial<{
+    sport: SportId
+    phase: PlaygroundPhase
+    overlay: OverlayScoreboardStyle
+    banner: PlaygroundBanner
+  }>,
+) {
+  return {
+    ...queryWithoutLegacyCard(),
+    sport: next.sport ?? sport.value,
+    phase: next.phase ?? phase.value,
+    overlay: next.overlay ?? overlayStyle.value,
+    banner: next.banner ?? banner.value,
+  }
+}
+
 function setSport(id: SportId): void {
-  void router.replace({
-    query: { ...queryWithoutLegacyCard(), sport: id, phase: phase.value },
-  })
+  void router.replace({ query: playgroundQuery({ sport: id }) })
 }
 
 function setPhase(next: PlaygroundPhase): void {
-  void router.replace({
-    query: { ...queryWithoutLegacyCard(), sport: sport.value, phase: next },
-  })
+  void router.replace({ query: playgroundQuery({ phase: next }) })
+}
+
+function setOverlayStyle(next: OverlayScoreboardStyle): void {
+  void router.replace({ query: playgroundQuery({ overlay: next }) })
+}
+
+function setBanner(next: PlaygroundBanner): void {
+  void router.replace({ query: playgroundQuery({ banner: next }) })
 }
 
 function copyObsUrl(): void {
@@ -76,9 +128,14 @@ function updateScale(): void {
 }
 
 watch(
-  [sport, phase],
-  ([nextSport, nextPhase]) => {
-    writePlaygroundSession({ sport: nextSport, phase: nextPhase })
+  [sport, phase, overlayStyle, banner],
+  ([nextSport, nextPhase, nextOverlay, nextBanner]) => {
+    writePlaygroundSession({
+      sport: nextSport,
+      phase: nextPhase,
+      overlayStyle: nextOverlay,
+      banner: nextBanner,
+    })
     requestAnimationFrame(updateScale)
   },
   { immediate: true },
@@ -88,9 +145,15 @@ let observer: ResizeObserver | null = null
 
 onMounted(() => {
   const rest = queryWithoutLegacyCard()
-  if (rest.sport !== sport.value || rest.phase !== phase.value || route.query.card != null) {
+  if (
+    rest.sport !== sport.value ||
+    rest.phase !== phase.value ||
+    rest.overlay !== overlayStyle.value ||
+    rest.banner !== banner.value ||
+    route.query.card != null
+  ) {
     void router.replace({
-      query: { ...rest, sport: sport.value, phase: phase.value },
+      query: playgroundQuery({}),
     })
   }
   updateScale()
@@ -158,6 +221,34 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
+        <div class="playground__group">
+          <span>Marcador</span>
+          <div class="playground__pills">
+            <button
+              v-for="item in OVERLAY_VARIANTS"
+              :key="item.id"
+              type="button"
+              :class="{ 'is-active': overlayStyle === item.id }"
+              @click="setOverlayStyle(item.id)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
+        <div v-if="phase === 'live'" class="playground__group">
+          <span>Aviso</span>
+          <div class="playground__pills">
+            <button
+              v-for="item in BANNER_VARIANTS"
+              :key="item.id"
+              type="button"
+              :class="{ 'is-active': banner === item.id }"
+              @click="setBanner(item.id)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -192,7 +283,12 @@ onUnmounted(() => {
           transform: `scale(${scale})`,
         }"
       >
-        <OverlayPlaygroundStage :sport="sport" :phase="phase" />
+        <OverlayPlaygroundStage
+          :sport="sport"
+          :phase="phase"
+          :overlay-style="overlayStyle"
+          :overlay-preview="overlayPreview"
+        />
       </div>
     </div>
   </div>

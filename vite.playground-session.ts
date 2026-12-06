@@ -5,17 +5,24 @@ export const PLAYGROUND_SESSION_PATH = '/__playground-session'
 
 const PHASES = new Set(['prematch', 'live', 'break', 'final'])
 const SPORTS = new Set(['hockey', 'futsal', 'basketball', 'football'])
+const OVERLAY_STYLES = new Set(['bug', 'compact'])
+const BANNERS = new Set(['off', 'goal', 'foul'])
 
 export interface PlaygroundSessionPayload {
   sport: string
   phase: string
+  overlayStyle: string
+  banner: string
 }
 
 function normalize(raw: unknown): PlaygroundSessionPayload {
-  const parsed = raw && typeof raw === 'object' ? (raw as PlaygroundSessionPayload) : null
+  const parsed = raw && typeof raw === 'object' ? (raw as Partial<PlaygroundSessionPayload>) : null
   return {
     sport: parsed && SPORTS.has(parsed.sport) ? parsed.sport : 'hockey',
     phase: parsed && PHASES.has(parsed.phase) ? parsed.phase : 'prematch',
+    overlayStyle:
+      parsed && OVERLAY_STYLES.has(parsed.overlayStyle ?? '') ? parsed.overlayStyle! : 'bug',
+    banner: parsed && BANNERS.has(parsed.banner ?? '') ? parsed.banner! : 'off',
   }
 }
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useScoreboardStore } from '@/stores/scoreboard'
+import { useAnimationNow } from '@/composables/useAnimationNow'
 import {
   COMMON_INFRACTIONS,
   PENALTY_CATALOG,
@@ -11,6 +12,7 @@ import { playerLabel } from '@/utils/roster'
 import { MAX_PENALTIES_PER_TEAM } from '@/sports/scoreboardState'
 
 const store = useScoreboardStore()
+const clockNow = useAnimationNow()
 
 const penaltyModalOpen = ref(false)
 const penaltyTeam = ref<'local' | 'visit'>('local')
@@ -27,14 +29,14 @@ const teams = computed(() => [
     label: 'Local',
     name: store.state.localTeam,
     roster: store.state.rosterLocal,
-    penalties: store.state.penaltiesLocal,
+    penalties: store.currentDisplayPenalties('local', clockNow.value),
   },
   {
     key: 'visit' as const,
     label: 'Visita',
     name: store.state.visitTeam,
     roster: store.state.rosterVisit,
-    penalties: store.state.penaltiesVisit,
+    penalties: store.currentDisplayPenalties('visit', clockNow.value),
   },
 ])
 

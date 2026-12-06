@@ -1,9 +1,12 @@
 import { onMounted, onUnmounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import {
+  getOverlayCompactAlign,
   getOverlayScoreboardStyle,
   getTvScoreboardStyle,
+  isOverlayGraphicsEnabled,
 } from '@/utils/userPreferences'
 import type {
+  OverlayCompactAlign,
   OverlayScoreboardStyle,
   TvScoreboardStyle,
 } from '@/config/scoreboardStyles'
@@ -14,10 +17,14 @@ export function useScoreboardDisplayPrefs(
 ) {
   const tvStyle = ref<TvScoreboardStyle>(getTvScoreboardStyle(toValue(sport)))
   const overlayStyle = ref<OverlayScoreboardStyle>(getOverlayScoreboardStyle())
+  const overlayCompactAlign = ref<OverlayCompactAlign>(getOverlayCompactAlign())
+  const overlayGraphicsEnabled = ref(isOverlayGraphicsEnabled())
 
   function sync(): void {
     tvStyle.value = getTvScoreboardStyle(toValue(sport))
     overlayStyle.value = getOverlayScoreboardStyle()
+    overlayCompactAlign.value = getOverlayCompactAlign()
+    overlayGraphicsEnabled.value = isOverlayGraphicsEnabled()
   }
 
   watch(() => toValue(sport), sync)
@@ -33,5 +40,11 @@ export function useScoreboardDisplayPrefs(
     window.removeEventListener('storage', sync)
   })
 
-  return { tvStyle, overlayStyle, sync }
+  return {
+    tvStyle,
+    overlayStyle,
+    overlayCompactAlign,
+    overlayGraphicsEnabled,
+    sync,
+  }
 }

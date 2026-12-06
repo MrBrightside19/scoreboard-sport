@@ -26,11 +26,13 @@ import { DEFAULT_SPORT, type SportId } from '@/types/sport'
 import { playLateGameWarning } from '@/utils/lateGameWarningBeep'
 import { playCountdownBeep } from '@/utils/countdownBeep'
 import type {
+  OverlayCompactAlign,
   OverlayScoreboardStyle,
   TvScoreboardStyle,
 } from '@/config/scoreboardStyles'
 import {
   isSharedTvStyle,
+  OVERLAY_COMPACT_ALIGN_OPTIONS,
   sportSpecificTvStyles,
 } from '@/config/scoreboardStyles'
 import ScoreboardStylePicker from '@/components/ScoreboardStylePicker.vue'
@@ -332,6 +334,18 @@ function onOverlayStyleChange(style: TvScoreboardStyle | OverlayScoreboardStyle)
   prefs.overlayScoreboardStyle = next
   setUserPreferences({ overlayScoreboardStyle: next })
   message.success('Estilo de overlay actualizado')
+}
+
+function onOverlayAlignChange(align: OverlayCompactAlign): void {
+  if (prefs.overlayCompactAlign === align) return
+  prefs.overlayCompactAlign = align
+  setUserPreferences({ overlayCompactAlign: align })
+}
+
+function onOverlayGraphicsToggle(enabled: boolean): void {
+  if (prefs.overlayGraphicsEnabled === enabled) return
+  prefs.overlayGraphicsEnabled = enabled
+  setUserPreferences({ overlayGraphicsEnabled: enabled })
 }
 
 async function handleLogout(): Promise<void> {
@@ -840,6 +854,47 @@ function confirmAddLogo(): Promise<void> {
                   :model-value="prefs.overlayScoreboardStyle"
                   @update:model-value="onOverlayStyleChange"
                 />
+
+                <div
+                  v-if="prefs.overlayScoreboardStyle === 'compact'"
+                  class="profile__overlay-align"
+                >
+                  <h4>Alineación del compacto</h4>
+                  <p>Solo el marcador compacto. Nómina, descanso y final siguen centrados.</p>
+                  <div
+                    class="profile__segment"
+                    role="group"
+                    aria-label="Alineación del overlay compacto"
+                  >
+                    <button
+                      v-for="option in OVERLAY_COMPACT_ALIGN_OPTIONS"
+                      :key="option.id"
+                      type="button"
+                      class="profile__segment-btn"
+                      :class="{
+                        'profile__segment-btn--on': prefs.overlayCompactAlign === option.id,
+                      }"
+                      @click="onOverlayAlignChange(option.id)"
+                    >
+                      {{ option.label }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="profile__alert-head profile__overlay-cards">
+                  <div>
+                    <h4>Cards de overlay</h4>
+                    <p>
+                      Nómina, descanso y estadísticas finales en OBS. Si está apagado,
+                      la mesa no muestra esos botones y OBS queda solo en el marcador.
+                    </p>
+                  </div>
+                  <a-switch
+                    :checked="prefs.overlayGraphicsEnabled"
+                    aria-label="Activar cards de overlay"
+                    @update:checked="onOverlayGraphicsToggle"
+                  />
+                </div>
               </div>
             </section>
 
@@ -1255,6 +1310,35 @@ function confirmAddLogo(): Promise<void> {
     flex-shrink: 0;
     align-self: center;
   }
+}
+
+.profile__overlay-align {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--app-border);
+
+  h4 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 650;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--app-text-muted);
+    line-height: 1.4;
+  }
+}
+
+.profile__overlay-cards {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--app-border);
 }
 
 .profile__card-controls {

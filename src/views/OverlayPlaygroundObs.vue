@@ -26,9 +26,11 @@ onUnmounted(() => {
 <template>
   <div class="obs-root">
     <OverlayPlaygroundStage
-      :key="`${session.sport}-${session.phase}`"
+      :key="`${session.sport}-${session.phase}-${session.overlayStyle}-${session.banner}`"
       :sport="session.sport"
       :phase="session.phase"
+      :overlay-style="session.overlayStyle"
+      :overlay-preview="session.banner === 'off' ? null : session.banner"
     />
   </div>
 </template>

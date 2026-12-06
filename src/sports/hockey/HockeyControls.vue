@@ -34,6 +34,8 @@ import TimeInput from '@/components/controls/TimeInput.vue'
 import ControlsShell from '@/components/controls/ControlsShell.vue'
 import ControlsMatchEndCard from '@/components/controls/ControlsMatchEndCard.vue'
 import ControlsOperatorLinks from '@/components/controls/ControlsOperatorLinks.vue'
+import ControlsOverlayGraphicButtons from '@/components/controls/ControlsOverlayGraphicButtons.vue'
+import ControlsStatHint from '@/components/controls/ControlsStatHint.vue'
 import TeamLogoField from '@/components/TeamLogoField.vue'
 import ControlsRosterPanel from '@/sports/hockey/controls/HockeyRosterPanel.vue'
 import ControlsGoalsPanel from '@/sports/hockey/controls/HockeyGoalsPanel.vue'
@@ -49,11 +51,28 @@ import {
   undoLastHockeyTimeout,
 } from '@/sports/hockey/actions'
 import { HOCKEY_TIMEOUTS_PER_PERIOD } from '@/sports/hockey/state'
+import { useOverlayGraphicControls } from '@/composables/useOverlayGraphicControls'
+
+const shotHints = {
+  pp: 'Power play: goles en superioridad / oportunidades.',
+  tm: 'Tiempo muerto: 1 por equipo en cada periodo. Al marcarlo se pausa el reloj.',
+  shot: 'Tiro al arco sin contacto del arquero.',
+  save: 'El arquero de este equipo detuvo el tiro.',
+} as const
 
 const route = useRoute()
 const router = useRouter()
 const store = useScoreboardStore()
 const auth = useAuthStore()
+const {
+  overlayGraphic,
+  showLineupToggle,
+  showStatsToggle,
+  statsOn,
+  toggleLineup,
+  toggleStats,
+  applyFinalGraphic,
+} = useOverlayGraphicControls()
 const sportModule = computed(() => getSportModule(store.state.sport))
 const maxPeriods = computed(() => sportModule.value.clock.periods)
 
@@ -106,12 +125,12 @@ const dockPenaltyTeams = computed(() => {
     {
       key: 'local' as const,
       name: store.state.localTeam,
-      penalties: store.state.penaltiesLocal,
+      penalties: store.currentDisplayPenalties('local', clockNow.value),
     },
     {
       key: 'visit' as const,
       name: store.state.visitTeam,
-      penalties: store.state.penaltiesVisit,
+      penalties: store.currentDisplayPenalties('visit', clockNow.value),
     },
   ]
   return teams
@@ -722,6 +741,7 @@ async function finishCurrentMatch(): Promise<void> {
   }
 
   try {
+    applyFinalGraphic()
     store.syncElapsedAndPause()
     const tm = await fetchTournamentMatchByMatchId(matchId.value)
     if (tm) {
@@ -946,16 +966,13 @@ onUnmounted(() => {
                   </div>
                   <div v-if="sportModule.features.shots" class="controls__shot-rows">
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">PP</span>
-                      <span
-                        class="controls__shot-count"
-                        title="Goles en superioridad / oportunidades"
-                      >
+                      <ControlsStatHint label="PP" :hint="shotHints.pp" />
+                      <span class="controls__shot-count">
                         {{ formatPowerPlay(store.state, 'local') }}
                       </span>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">TM</span>
+                      <ControlsStatHint label="TM" :hint="shotHints.tm" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -980,7 +997,7 @@ onUnmounted(() => {
                       </div>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Tiro</span>
+                      <ControlsStatHint label="Tiro" :hint="shotHints.shot" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -1000,7 +1017,7 @@ onUnmounted(() => {
                       </div>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Atajada (arquero)</span>
+                      <ControlsStatHint label="Atajada (arquero)" :hint="shotHints.save" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -1076,16 +1093,13 @@ onUnmounted(() => {
                   </div>
                   <div v-if="sportModule.features.shots" class="controls__shot-rows">
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">PP</span>
-                      <span
-                        class="controls__shot-count"
-                        title="Goles en superioridad / oportunidades"
-                      >
+                      <ControlsStatHint label="PP" :hint="shotHints.pp" />
+                      <span class="controls__shot-count">
                         {{ formatPowerPlay(store.state, 'visit') }}
                       </span>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">TM</span>
+                      <ControlsStatHint label="TM" :hint="shotHints.tm" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -1110,7 +1124,7 @@ onUnmounted(() => {
                       </div>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Tiro</span>
+                      <ControlsStatHint label="Tiro" :hint="shotHints.shot" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -1130,7 +1144,7 @@ onUnmounted(() => {
                       </div>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Atajada (arquero)</span>
+                      <ControlsStatHint label="Atajada (arquero)" :hint="shotHints.save" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -1178,11 +1192,7 @@ onUnmounted(() => {
               </div>
               <p class="controls__score-hint">
                 El botón <strong>+</strong> marca el gol y captura el minuto del reloj. Completa autor y asistencia en <strong>Goles</strong>.
-                <strong>Tiro</strong> = al arco sin contacto del arquero.
-                <strong>Atajada</strong> = el arquero de ese equipo detuvo el tiro.
                 Si el rival tiene una penalidad activa, se te preguntará si corresponde liberar al jugador.
-                <strong>PP</strong> = goles en superioridad / oportunidades.
-                <strong>TM</strong> = 1 tiempo muerto por periodo (pausa el reloj).
               </p>
               <div
                 v-if="store.state.shots.length"
@@ -1248,14 +1258,24 @@ onUnmounted(() => {
                         {{ store.state.isPaused ? 'En pausa' : 'En juego' }}
                       </template>
                     </p>
-                    <a-button
-                      class="controls__clock-toggle"
-                      size="large"
-                      :type="store.state.isPaused ? 'primary' : 'default'"
-                      @click="store.togglePause()"
-                    >
-                      {{ store.state.isPaused ? 'Reanudar' : 'Pausar' }}
-                    </a-button>
+                    <div class="controls__clock-actions">
+                      <a-button
+                        class="controls__clock-toggle"
+                        size="large"
+                        :type="store.state.isPaused ? 'primary' : 'default'"
+                        @click="store.togglePause()"
+                      >
+                        {{ store.state.isPaused ? 'Reanudar' : 'Pausar' }}
+                      </a-button>
+                      <ControlsOverlayGraphicButtons
+                        :show-lineup="showLineupToggle"
+                        :show-stats="showStatsToggle"
+                        :lineup-on="overlayGraphic === 'lineup'"
+                        :stats-on="statsOn"
+                        @toggle-lineup="toggleLineup"
+                        @toggle-stats="toggleStats"
+                      />
+                    </div>
                   </div>
 
                   <div class="controls__clock-panels">
@@ -1522,6 +1542,15 @@ onUnmounted(() => {
         >
           <span class="controls__dock-clock-label">{{ dockClockLabel }}</span>
           <span class="controls__dock-clock-time">{{ dockClockTime }}</span>
+          <ControlsOverlayGraphicButtons
+            dock
+            :show-lineup="showLineupToggle"
+            :show-stats="showStatsToggle"
+            :lineup-on="overlayGraphic === 'lineup'"
+            :stats-on="statsOn"
+            @toggle-lineup="toggleLineup"
+            @toggle-stats="toggleStats"
+          />
         </aside>
 
         <aside
@@ -1962,15 +1991,6 @@ onUnmounted(() => {
   gap: 0.5rem;
 }
 
-.controls__shot-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.65;
-  min-width: 4.5rem;
-}
-
 .controls__goalkeeper {
   display: flex;
   justify-content: flex-end;
@@ -2213,6 +2233,31 @@ onUnmounted(() => {
 .controls__clock-toggle {
   width: min(100%, 9.5rem);
   margin-top: 0.25rem;
+}
+
+.controls__clock-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.controls__clock-actions .controls__clock-toggle {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 9.5rem;
+  margin-top: 0;
+  height: auto;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.controls__clock-actions:has(.controls__overlay-btns) .controls__clock-toggle {
+  max-width: none;
 }
 
 .controls__clock-panels {

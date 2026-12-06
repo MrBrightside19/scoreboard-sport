@@ -840,6 +840,34 @@ $football-short: 520px;
     margin: 0 0 0.65rem;
   }
 
+  .football-controls .controls__clock-actions {
+    width: 100%;
+    gap: 0.35rem;
+    margin: 0 0 0.65rem;
+  }
+
+  .football-controls .controls__clock-actions .controls__clock-toggle {
+    width: auto;
+    flex: 1 1 0;
+    height: 2.35rem;
+    margin: 0;
+  }
+
+  .football-controls .controls__overlay-btns {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    gap: 0.35rem;
+  }
+
+  .football-controls .controls__overlay-btns .controls__clock-toggle {
+    width: auto;
+    min-width: 2.35rem;
+    height: 2.35rem;
+    margin: 0;
+    padding-inline: 0.7rem;
+  }
+
   .football-controls .controls__clock-panels {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -975,6 +1003,15 @@ $football-short: 520px;
   .football-controls .controls__grid--rest .controls__clock-toggle {
     height: 2.05rem;
     margin-bottom: 0.2rem;
+  }
+
+  .football-controls .controls__grid--rest .controls__clock-actions {
+    margin-bottom: 0.2rem;
+  }
+
+  .football-controls .controls__grid--rest .controls__clock-actions .controls__clock-toggle {
+    height: 2.05rem;
+    margin: 0;
   }
 
   .football-controls .controls__grid--rest .controls__clock-panels,

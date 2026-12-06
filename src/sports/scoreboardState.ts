@@ -80,6 +80,7 @@ export function resetScoreboardPlay(state: ScoreboardState): Partial<ScoreboardS
     intermissionActive: false,
     intermissionTime: breakTimeForSport(state.sport, state.intermissionDuration),
     matchSaveLocked: false,
+    overlayGraphic: 'lineup',
     shots: [],
     penaltiesLocal: [],
     penaltiesVisit: [],

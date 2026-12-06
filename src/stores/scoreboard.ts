@@ -38,6 +38,7 @@ import { generateId } from '@/utils/id'
 import { canSetRole, findPlayerById } from '@/utils/roster'
 import {
   interpolateClock,
+  interpolatePenaltyTime,
   formatSecondsToTime,
   normalizeGameTime,
   parseTimeToSeconds,
@@ -165,6 +166,23 @@ export const useScoreboardStore = defineStore('scoreboard', () => {
     return interpolateGameClock(now)
   }
 
+  function currentDisplayPenalties(
+    team: 'local' | 'visit',
+    now = Date.now(),
+  ): TeamPenalty[] {
+    const frozen = state.value.isPaused || state.value.intermissionActive
+    return state.value[penaltiesKey(team)].map((penalty) => ({
+      ...penalty,
+      time: interpolatePenaltyTime(
+        penalty.time,
+        frozen,
+        state.value.updatedAt,
+        state.value.timeGame,
+        now,
+      ),
+    }))
+  }
+
   /** Avanza el reloj con el tiempo real, no con un +1 por cada setInterval. */
   function catchUpRunningClock(
     now = Date.now(),
@@ -231,7 +249,12 @@ export const useScoreboardStore = defineStore('scoreboard', () => {
           : countUpPausesAtPeriodEnd(state.value.sport) &&
             parseTimeToSeconds(nextTime) >= periodEndClockSeconds(state.value)
 
-      if (!periodEnded && !materialize) return false
+      const hasTimedDownClocks =
+        state.value.penaltiesLocal.length > 0 ||
+        state.value.penaltiesVisit.length > 0 ||
+        (state.value.futsalExclusions?.length ?? 0) > 0
+
+      if (!periodEnded && !materialize && !hasTimedDownClocks) return false
       if (playedSeconds <= 0 && !periodEnded) return false
 
       state.value = {
@@ -759,6 +782,7 @@ export const useScoreboardStore = defineStore('scoreboard', () => {
     stopWriterTick,
     catchUpRunningClock,
     currentDisplayClock,
+    currentDisplayPenalties,
     replaceState,
     persistLocal,
     syncElapsedAndPause,

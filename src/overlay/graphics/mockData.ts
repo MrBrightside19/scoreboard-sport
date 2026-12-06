@@ -4,6 +4,9 @@ import type {
   OverlayLineupModel,
   OverlayLineupPlayer,
 } from '@/overlay/graphics/types'
+import { BASKETBALL_BREAK_TIME } from '@/sports/basketball/types'
+import { FOOTBALL_BREAK_TIME } from '@/sports/football/types'
+import { FUTSAL_BREAK_TIME } from '@/sports/futsal/types'
 
 function players(
   rows: Array<[string, string, OverlayLineupPlayer['role']?]>,
@@ -82,7 +85,6 @@ const basketballVisit = {
 export const PLAYGROUND_LINEUPS: Record<OverlayLineupModel['sport'], OverlayLineupModel> = {
   hockey: {
     sport: 'hockey',
-    sportLabel: 'Hockey en línea',
     category: 'Liga Apertura',
     local: hockeyLocal,
     visit: hockeyVisit,
@@ -113,7 +115,6 @@ export const PLAYGROUND_LINEUPS: Record<OverlayLineupModel['sport'], OverlayLine
   },
   football: {
     sport: 'football',
-    sportLabel: 'Fútbol',
     category: 'Copa Ciudad',
     local: footballLocal,
     visit: footballVisit,
@@ -149,7 +150,6 @@ export const PLAYGROUND_LINEUPS: Record<OverlayLineupModel['sport'], OverlayLine
   },
   futsal: {
     sport: 'futsal',
-    sportLabel: 'Futsal',
     category: 'Metropolitano',
     local: futsalLocal,
     visit: futsalVisit,
@@ -178,7 +178,6 @@ export const PLAYGROUND_LINEUPS: Record<OverlayLineupModel['sport'], OverlayLine
   },
   basketball: {
     sport: 'basketball',
-    sportLabel: 'Básquetbol',
     category: 'Liga Federal',
     local: basketballLocal,
     visit: basketballVisit,
@@ -212,8 +211,8 @@ export const PLAYGROUND_LINEUPS: Record<OverlayLineupModel['sport'], OverlayLine
 export const PLAYGROUND_BREAKS: Record<OverlayBreakModel['sport'], OverlayBreakModel> = {
   hockey: {
     sport: 'hockey',
-    sportLabel: 'Hockey en línea',
     heading: 'Descanso · 1P',
+    clock: '05:00',
     local: hockeyLocal,
     visit: hockeyVisit,
     stats: [
@@ -243,8 +242,8 @@ export const PLAYGROUND_BREAKS: Record<OverlayBreakModel['sport'], OverlayBreakM
   },
   football: {
     sport: 'football',
-    sportLabel: 'Fútbol',
     heading: 'Descanso · 1T',
+    clock: FOOTBALL_BREAK_TIME,
     local: footballLocal,
     visit: footballVisit,
     stats: [
@@ -270,8 +269,8 @@ export const PLAYGROUND_BREAKS: Record<OverlayBreakModel['sport'], OverlayBreakM
   },
   futsal: {
     sport: 'futsal',
-    sportLabel: 'Futsal',
     heading: 'Descanso · 1T',
+    clock: FUTSAL_BREAK_TIME,
     local: futsalLocal,
     visit: futsalVisit,
     stats: [
@@ -300,8 +299,8 @@ export const PLAYGROUND_BREAKS: Record<OverlayBreakModel['sport'], OverlayBreakM
   },
   basketball: {
     sport: 'basketball',
-    sportLabel: 'Básquetbol',
     heading: 'Descanso · 1T',
+    clock: BASKETBALL_BREAK_TIME,
     local: basketballLocal,
     visit: basketballVisit,
     stats: [
@@ -336,6 +335,7 @@ export const PLAYGROUND_FINALS: Record<OverlayBreakModel['sport'], OverlayBreakM
   hockey: {
     ...PLAYGROUND_BREAKS.hockey,
     heading: 'Final del partido',
+    clock: undefined,
     local: { ...hockeyLocal, score: 11 },
     visit: { ...hockeyVisit, score: 9 },
     stats: [
@@ -399,6 +399,7 @@ export const PLAYGROUND_FINALS: Record<OverlayBreakModel['sport'], OverlayBreakM
   football: {
     ...PLAYGROUND_BREAKS.football,
     heading: 'Final del partido',
+    clock: undefined,
     local: { ...footballLocal, score: 3 },
     visit: { ...footballVisit, score: 1 },
     stats: [
@@ -425,6 +426,7 @@ export const PLAYGROUND_FINALS: Record<OverlayBreakModel['sport'], OverlayBreakM
   futsal: {
     ...PLAYGROUND_BREAKS.futsal,
     heading: 'Final del partido',
+    clock: undefined,
     local: { ...futsalLocal, score: 5 },
     visit: { ...futsalVisit, score: 4 },
     stats: [
@@ -448,6 +450,7 @@ export const PLAYGROUND_FINALS: Record<OverlayBreakModel['sport'], OverlayBreakM
   basketball: {
     ...PLAYGROUND_BREAKS.basketball,
     heading: 'Final del partido',
+    clock: undefined,
     local: { ...basketballLocal, score: 78 },
     visit: { ...basketballVisit, score: 71 },
     stats: [

@@ -1,3 +1,7 @@
+import {
+  normalizeOverlayScoreboardStyle,
+  type OverlayScoreboardStyle,
+} from '@/config/scoreboardStyles'
 import { parseSportId, type SportId } from '@/types/sport'
 
 const STORAGE_KEY = 'scoredesk-overlay-playground'
@@ -5,15 +9,20 @@ const CHANNEL = 'scoredesk-overlay-playground'
 const POLL_MS = 400
 
 export type PlaygroundPhase = 'prematch' | 'live' | 'break' | 'final'
+export type PlaygroundBanner = 'off' | 'goal' | 'foul'
 
 export interface PlaygroundSession {
   sport: SportId
   phase: PlaygroundPhase
+  overlayStyle: OverlayScoreboardStyle
+  banner: PlaygroundBanner
 }
 
 const DEFAULT_SESSION: PlaygroundSession = {
   sport: 'hockey',
   phase: 'prematch',
+  overlayStyle: 'bug',
+  banner: 'off',
 }
 
 let writeChannel: BroadcastChannel | null | undefined
@@ -26,16 +35,28 @@ export function parsePlaygroundPhase(raw: unknown): PlaygroundPhase {
   return 'prematch'
 }
 
+export function parsePlaygroundBanner(raw: unknown): PlaygroundBanner {
+  if (raw === 'goal' || raw === 'foul' || raw === 'off') return raw
+  return 'off'
+}
+
 export function parsePlaygroundSession(raw: unknown): PlaygroundSession {
   const parsed = raw && typeof raw === 'object' ? (raw as Partial<PlaygroundSession>) : null
   return {
     sport: parseSportId(parsed?.sport),
     phase: parsePlaygroundPhase(parsed?.phase),
+    overlayStyle: normalizeOverlayScoreboardStyle(parsed?.overlayStyle),
+    banner: parsePlaygroundBanner(parsed?.banner),
   }
 }
 
 function sessionEqual(a: PlaygroundSession, b: PlaygroundSession): boolean {
-  return a.sport === b.sport && a.phase === b.phase
+  return (
+    a.sport === b.sport &&
+    a.phase === b.phase &&
+    a.overlayStyle === b.overlayStyle &&
+    a.banner === b.banner
+  )
 }
 
 function sessionEndpoint(): string {

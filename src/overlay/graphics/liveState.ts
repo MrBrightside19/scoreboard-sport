@@ -44,6 +44,19 @@ export function playgroundLiveState(sport: SportId): ScoreboardState {
   state.rosterLocal = toRoster(lineup.localRoster)
   state.rosterVisit = toRoster(lineup.visitRoster)
 
+  if (sport === 'hockey') {
+    state.penaltiesLocal = [
+      {
+        id: 'pg-p1',
+        playerId: '',
+        player: '12',
+        penaltyTypeId: 'minor',
+        infraction: '',
+        time: '1:42',
+      },
+    ]
+  }
+
   if (sport === 'football' && half.cards) {
     state.footballCards = [
       ...half.cards.local.map((card) => ({

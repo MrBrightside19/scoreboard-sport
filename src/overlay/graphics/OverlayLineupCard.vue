@@ -25,7 +25,6 @@ function roleTag(player: OverlayLineupPlayer): string {
     <article class="og__card">
       <header class="og__top">
         <h1 class="og__title">Nómina</h1>
-        <p class="og__meta">{{ model.sportLabel }}</p>
       </header>
 
       <div class="og__columns">

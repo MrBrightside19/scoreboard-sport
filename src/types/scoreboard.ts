@@ -2,8 +2,36 @@
  * Núcleo compartido del marcador (equipos, reloj, goles, nómina, oficiales).
  * Lo específico de cada deporte vive en `src/sports/<deporte>/state.ts`.
  */
+import {
+  DEFAULT_OVERLAY_COMPACT_ALIGN,
+  DEFAULT_OVERLAY_SCOREBOARD_STYLE,
+  normalizeOverlayCompactAlign,
+  normalizeOverlayScoreboardStyle,
+  type OverlayCompactAlign,
+  type OverlayScoreboardStyle,
+} from '@/config/scoreboardStyles'
 import { generateId } from '@/utils/id'
 import { DEFAULT_SPORT, parseSportId, type SportId } from '@/types/sport'
+
+export type OverlayGraphicPhase = 'lineup' | 'live' | 'break' | 'final'
+
+const OVERLAY_GRAPHIC_PHASES: OverlayGraphicPhase[] = [
+  'lineup',
+  'live',
+  'break',
+  'final',
+]
+
+export function isOverlayGraphicPhase(value: unknown): value is OverlayGraphicPhase {
+  return OVERLAY_GRAPHIC_PHASES.includes(value as OverlayGraphicPhase)
+}
+
+export function normalizeOverlayGraphicPhase(
+  value: unknown,
+  fallback: OverlayGraphicPhase = 'live',
+): OverlayGraphicPhase {
+  return isOverlayGraphicPhase(value) ? value : fallback
+}
 
 export type PlayerRole = 'player' | 'goalkeeper' | 'captain' | 'assistant_captain'
 
@@ -60,6 +88,12 @@ export interface ScoreboardCore {
   showBranding: boolean
   /** Tras Guardar partido: no se puede volver a guardar hasta reiniciar el marcador. */
   matchSaveLocked: boolean
+  /** Qué pinta OBS: nómina, marcador, descanso o estadísticas finales. */
+  overlayGraphic: OverlayGraphicPhase
+  /** Estilo del overlay (la mesa lo copia desde Perfil para que OBS lo reciba). */
+  overlayScoreboardStyle: OverlayScoreboardStyle
+  /** Alineación del overlay compacto. */
+  overlayCompactAlign: OverlayCompactAlign
 }
 
 export const DEFAULT_GAME_TIME = '20:00'
@@ -102,6 +136,9 @@ export function createScoreboardCore(
     updatedAt: new Date().toISOString(),
     showBranding: true,
     matchSaveLocked: false,
+    overlayGraphic: 'lineup',
+    overlayScoreboardStyle: DEFAULT_OVERLAY_SCOREBOARD_STYLE,
+    overlayCompactAlign: DEFAULT_OVERLAY_COMPACT_ALIGN,
   }
 }
 
@@ -182,6 +219,13 @@ export function normalizeScoreboardCore(
       typeof source.showBranding === 'boolean' ? source.showBranding : base.showBranding,
     matchSaveLocked:
       typeof source.matchSaveLocked === 'boolean' ? source.matchSaveLocked : false,
+    overlayGraphic: normalizeOverlayGraphicPhase(source.overlayGraphic, 'live'),
+    overlayScoreboardStyle: normalizeOverlayScoreboardStyle(
+      source.overlayScoreboardStyle ?? base.overlayScoreboardStyle,
+    ),
+    overlayCompactAlign: normalizeOverlayCompactAlign(
+      source.overlayCompactAlign ?? base.overlayCompactAlign,
+    ),
     rosterLocal: normalizeRoster(source.rosterLocal),
     rosterVisit: normalizeRoster(source.rosterVisit),
     goals: normalizeGoals(source.goals),

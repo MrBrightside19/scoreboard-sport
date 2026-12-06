@@ -36,7 +36,7 @@
 .og__top {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
   margin-bottom: 20px;
   flex-shrink: 0;
@@ -51,10 +51,14 @@
   color: var(--og-muted);
 }
 
-.og__meta {
+.og__clock {
   margin: 0;
-  font-size: 12px;
-  color: var(--og-muted);
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--og-text);
 }
 
 .og__score-row {
@@ -329,4 +333,14 @@
   margin: 0;
   font-size: 13px;
   color: var(--og-muted);
+}
+
+@media (max-height: 500px) {
+  .og {
+    padding: 12px 16px;
+  }
+
+  .og__card {
+    padding: 16px 18px 18px;
+  }
 }
