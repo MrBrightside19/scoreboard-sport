@@ -372,7 +372,7 @@ export const PLAYGROUND_FINALS: Record<OverlayBreakModel['sport'], OverlayBreakM
     },
     fouls: {
       local: [
-        ...PLAYGROUND_BREAKS.hockey.fouls.local,
+        ...(PLAYGROUND_BREAKS.hockey.fouls?.local ?? []),
         { number: '4', player: 'Diego Soto', minute: '01:55', extra: 'Menor 1:30' },
         { number: '11', player: 'Nicolás Bravo', minute: '04:12', extra: 'Doble menor' },
         { number: '17', player: 'Iván Castro', minute: '07:40', extra: 'Menor 1:30' },
@@ -383,7 +383,7 @@ export const PLAYGROUND_FINALS: Record<OverlayBreakModel['sport'], OverlayBreakM
         { number: '1', player: 'Martín Rivas', minute: '19:05', extra: 'Menor 1:30' },
       ],
       visit: [
-        ...PLAYGROUND_BREAKS.hockey.fouls.visit,
+        ...(PLAYGROUND_BREAKS.hockey.fouls?.visit ?? []),
         { number: '5', player: 'Julián Ortiz', minute: '02:18', extra: 'Menor 1:30' },
         { number: '15', player: 'Cristian Melo', minute: '05:01', extra: 'Menor 1:30' },
         { number: '18', player: 'Esteban Ríos', minute: '07:44', extra: 'Mayor 5:00' },

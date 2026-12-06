@@ -15,14 +15,17 @@ export interface PlaygroundSessionPayload {
   banner: string
 }
 
+function pick(allowed: Set<string>, value: unknown, fallback: string): string {
+  return typeof value === 'string' && allowed.has(value) ? value : fallback
+}
+
 function normalize(raw: unknown): PlaygroundSessionPayload {
   const parsed = raw && typeof raw === 'object' ? (raw as Partial<PlaygroundSessionPayload>) : null
   return {
-    sport: parsed && SPORTS.has(parsed.sport) ? parsed.sport : 'hockey',
-    phase: parsed && PHASES.has(parsed.phase) ? parsed.phase : 'prematch',
-    overlayStyle:
-      parsed && OVERLAY_STYLES.has(parsed.overlayStyle ?? '') ? parsed.overlayStyle! : 'bug',
-    banner: parsed && BANNERS.has(parsed.banner ?? '') ? parsed.banner! : 'off',
+    sport: pick(SPORTS, parsed?.sport, 'hockey'),
+    phase: pick(PHASES, parsed?.phase, 'prematch'),
+    overlayStyle: pick(OVERLAY_STYLES, parsed?.overlayStyle, 'bug'),
+    banner: pick(BANNERS, parsed?.banner, 'off'),
   }
 }
 
