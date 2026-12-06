@@ -4,6 +4,7 @@ import TimeInput from '@/components/controls/TimeInput.vue'
 import ControlsShell from '@/components/controls/ControlsShell.vue'
 import ControlsClockDock from '@/components/controls/ControlsClockDock.vue'
 import ControlsMatchEndCard from '@/components/controls/ControlsMatchEndCard.vue'
+import ControlsOverlayGraphicButtons from '@/components/controls/ControlsOverlayGraphicButtons.vue'
 import ControlsOperatorLinks from '@/components/controls/ControlsOperatorLinks.vue'
 import TeamLogoField from '@/components/TeamLogoField.vue'
 import { getSportModule } from '@/sports/registry'
@@ -44,12 +45,21 @@ const {
   hydrated,
   advancing,
   finishing,
+  saving,
   advanceError,
   tournamentContext,
   hasNextMatch,
   goToNextMatch,
   finishCurrentMatch,
+  saveCurrentMatch,
+  resetCurrentMatch,
   copyLink,
+  overlayGraphic,
+  showLineupToggle,
+  showStatsToggle,
+  statsOn,
+  toggleLineup,
+  toggleStats,
 } = useMatchOperatorSession()
 
 const sport = computed(() => getSportModule('basketball'))
@@ -331,14 +341,24 @@ const foulKinds = Object.entries(BASKETBALL_FOUL_LABELS) as Array<
                       {{ store.state.isPaused ? 'En pausa' : 'En juego' }}
                     </template>
                   </p>
-                  <a-button
-                    class="controls__clock-toggle"
-                    size="large"
-                    :type="store.state.isPaused ? 'primary' : 'default'"
-                    @click="store.togglePause()"
-                  >
-                    {{ store.state.isPaused ? 'Reanudar' : 'Pausar' }}
-                  </a-button>
+                  <div class="controls__clock-actions">
+                    <a-button
+                      class="controls__clock-toggle"
+                      size="large"
+                      :type="store.state.isPaused ? 'primary' : 'default'"
+                      @click="store.togglePause()"
+                    >
+                      {{ store.state.isPaused ? 'Reanudar' : 'Pausar' }}
+                    </a-button>
+                    <ControlsOverlayGraphicButtons
+                      :show-lineup="showLineupToggle"
+                      :show-stats="showStatsToggle"
+                      :lineup-on="overlayGraphic === 'lineup'"
+                      :stats-on="statsOn"
+                      @toggle-lineup="toggleLineup"
+                      @toggle-stats="toggleStats"
+                    />
+                  </div>
                 </div>
 
                 <div class="controls__clock-panels">
@@ -482,9 +502,13 @@ const foulKinds = Object.entries(BASKETBALL_FOUL_LABELS) as Array<
             :has-next-match="hasNextMatch"
             :advancing="advancing"
             :finishing="finishing"
+            :saving="saving"
+            :save-locked="store.state.matchSaveLocked"
             :advance-error="advanceError"
             @next="goToNextMatch"
             @finish="finishCurrentMatch"
+            @save="saveCurrentMatch"
+            @reset="resetCurrentMatch"
           />
         </div>
       </a-tab-pane>
@@ -663,7 +687,19 @@ const foulKinds = Object.entries(BASKETBALL_FOUL_LABELS) as Array<
         :paused="store.state.isPaused"
         :intermission="store.state.intermissionActive"
         @scroll-to-clock="scrollToClock"
-      />
+      >
+        <template #actions>
+          <ControlsOverlayGraphicButtons
+            dock
+            :show-lineup="showLineupToggle"
+            :show-stats="showStatsToggle"
+            :lineup-on="overlayGraphic === 'lineup'"
+            :stats-on="statsOn"
+            @toggle-lineup="toggleLineup"
+            @toggle-stats="toggleStats"
+          />
+        </template>
+      </ControlsClockDock>
     </template>
   </ControlsShell>
 </template>

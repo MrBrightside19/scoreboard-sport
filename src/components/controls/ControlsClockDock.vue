@@ -35,6 +35,7 @@ const emit = defineEmits<{
       >
         <span class="controls__dock-clock-label">{{ label }}</span>
         <span class="controls__dock-clock-time">{{ time }}</span>
+        <slot name="actions" />
       </aside>
       <slot />
     </div>

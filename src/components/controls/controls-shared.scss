@@ -44,7 +44,6 @@
   justify-content: flex-end;
 }
 
-.controls__link-switch-match,
 .controls__link-profile {
   display: none;
 }
@@ -54,7 +53,6 @@
     display: none !important;
   }
 
-  .controls__link-switch-match,
   .controls__link-profile {
     display: inline-flex;
   }
@@ -220,6 +218,23 @@
   gap: 0.45rem;
 }
 
+.controls__end-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+
+  > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .ant-btn {
+    width: 100%;
+  }
+}
+
 .controls__card-btn {
   display: inline-flex;
   align-items: center;
@@ -326,6 +341,31 @@
 .controls__clock-toggle {
   width: min(100%, 9.5rem);
   margin-top: 0.25rem;
+}
+
+.controls__clock-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.controls__clock-actions .controls__clock-toggle {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 9.5rem;
+  margin-top: 0;
+  height: auto;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.controls__clock-actions:has(.controls__overlay-btns) .controls__clock-toggle {
+  max-width: none;
 }
 
 .controls__clock-panels {

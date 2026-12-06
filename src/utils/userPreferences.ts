@@ -1,11 +1,14 @@
 import {
   isSharedTvStyle,
+  normalizeOverlayCompactAlign,
   normalizeOverlayScoreboardStyle,
   normalizeSharedTvScoreboardStyle,
   resolveTvStyleForSport,
   tvStylesForSport,
+  type OverlayCompactAlign,
   type OverlayScoreboardStyle,
   type TvScoreboardStyle,
+  DEFAULT_OVERLAY_COMPACT_ALIGN,
   DEFAULT_OVERLAY_SCOREBOARD_STYLE,
   DEFAULT_TV_SCOREBOARD_STYLE,
 } from '@/config/scoreboardStyles'
@@ -35,6 +38,10 @@ export interface UserPreferences {
   tvScoreboardStyles: Partial<Record<SportId, TvScoreboardStyle>>
   /** Estilo del overlay OBS. */
   overlayScoreboardStyle: OverlayScoreboardStyle
+  /** Alineación horizontal del overlay compacto. */
+  overlayCompactAlign: OverlayCompactAlign
+  /** Cards de nómina / descanso / final en mesa y OBS. */
+  overlayGraphicsEnabled: boolean
   /** Logos de equipos guardados para reutilizar en los marcadores. */
   savedTeamLogos: SavedTeamLogo[]
   /** Logo de la biblioteca que se muestra en Perfil. */
@@ -67,6 +74,8 @@ const DEFAULTS: UserPreferences = {
   tvScoreboardStyle: DEFAULT_TV_SCOREBOARD_STYLE,
   tvScoreboardStyles: {},
   overlayScoreboardStyle: DEFAULT_OVERLAY_SCOREBOARD_STYLE,
+  overlayCompactAlign: DEFAULT_OVERLAY_COMPACT_ALIGN,
+  overlayGraphicsEnabled: true,
   savedTeamLogos: [],
   selectedSavedLogoId: null,
 }
@@ -170,6 +179,13 @@ export function getUserPreferences(): UserPreferences {
     overlayScoreboardStyle: normalizeOverlayScoreboardStyle(
       stored.overlayScoreboardStyle ?? DEFAULTS.overlayScoreboardStyle,
     ),
+    overlayCompactAlign: normalizeOverlayCompactAlign(
+      stored.overlayCompactAlign ?? DEFAULTS.overlayCompactAlign,
+    ),
+    overlayGraphicsEnabled:
+      typeof stored.overlayGraphicsEnabled === 'boolean'
+        ? stored.overlayGraphicsEnabled
+        : DEFAULTS.overlayGraphicsEnabled,
     savedTeamLogos,
     selectedSavedLogoId: normalizeSelectedSavedLogoId(
       stored.selectedSavedLogoId,
@@ -228,6 +244,13 @@ export function setUserPreferences(partial: Partial<UserPreferences>): UserPrefe
     overlayScoreboardStyle: normalizeOverlayScoreboardStyle(
       partial.overlayScoreboardStyle ?? current.overlayScoreboardStyle,
     ),
+    overlayCompactAlign: normalizeOverlayCompactAlign(
+      partial.overlayCompactAlign ?? current.overlayCompactAlign,
+    ),
+    overlayGraphicsEnabled:
+      typeof partial.overlayGraphicsEnabled === 'boolean'
+        ? partial.overlayGraphicsEnabled
+        : current.overlayGraphicsEnabled,
     savedTeamLogos: normalizeSavedTeamLogos(
       partial.savedTeamLogos ?? current.savedTeamLogos,
     ),
@@ -354,6 +377,14 @@ export function clearSportTvStyleOverride(sport: SportId): UserPreferences {
 
 export function getOverlayScoreboardStyle(): OverlayScoreboardStyle {
   return getUserPreferences().overlayScoreboardStyle
+}
+
+export function getOverlayCompactAlign(): OverlayCompactAlign {
+  return getUserPreferences().overlayCompactAlign
+}
+
+export function isOverlayGraphicsEnabled(): boolean {
+  return getUserPreferences().overlayGraphicsEnabled
 }
 
 export function getSavedTeamLogos(): SavedTeamLogo[] {

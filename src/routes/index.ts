@@ -47,10 +47,43 @@ const router = createRouter({
       meta: { title: 'Planes', requiresAuth: true },
     },
     {
+      path: '/app/partidos',
+      name: 'saved-matches',
+      component: () => import('@/views/SavedMatches.vue'),
+      meta: { title: 'Partidos guardados', requiresAuth: true },
+    },
+    {
+      path: '/app/partidos/:id',
+      name: 'saved-match',
+      component: () => import('@/views/SavedMatch.vue'),
+      meta: { title: 'Partido guardado', requiresAuth: true },
+    },
+    {
+      path: '/playground',
+      name: 'overlay-playground',
+      component: () => import('@/views/OverlayPlayground.vue'),
+      meta: { title: 'Playground overlay' },
+    },
+    {
+      path: '/app/playground',
+      redirect: { name: 'overlay-playground' },
+    },
+    {
       path: '/live/:matchId',
       name: 'live',
       component: () => import('@/views/Live.vue'),
       meta: { title: 'En vivo' },
+    },
+    {
+      path: '/overlay/playground',
+      name: 'overlay-playground-obs',
+      component: () => import('@/views/OverlayPlaygroundObs.vue'),
+      meta: {
+        bare: true,
+        hideNav: true,
+        transparent: true,
+        title: 'Overlay playground',
+      },
     },
     {
       path: '/overlay/:matchId',

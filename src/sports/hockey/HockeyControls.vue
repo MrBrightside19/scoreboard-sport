@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { Modal } from 'ant-design-vue'
+import { message, Modal } from 'ant-design-vue'
 import { useScoreboardStore } from '@/stores/scoreboard'
 import { useAnimationNow } from '@/composables/useAnimationNow'
 import { useAuthStore } from '@/stores/auth'
 import { fetchMatchState, finishMatch, publishMatchState } from '@/services/matchSync'
+import { saveMatchSnapshot } from '@/services/savedMatchesService'
 import {
   advanceToNextTournamentMatch,
   fetchTournament,
@@ -20,7 +21,11 @@ import { useMatchClockAlerts } from '@/composables/useMatchClockAlerts'
 import { buildAppUrl, tournamentBoardPath } from '@/utils/appUrl'
 import { operatorHomeRouteName } from '@/utils/mobileMesa'
 import { getLiveClockUpdateMs } from '@/config/poll'
-import { isGoalPending, DEFAULT_INTERMISSION_TIME } from '@/sports/scoreboardState'
+import {
+  isGoalPending,
+  DEFAULT_INTERMISSION_TIME,
+  resetScoreboardPlay,
+} from '@/sports/scoreboardState'
 import { getSportModule } from '@/sports/registry'
 import type { TeamPenalty } from '@/sports/scoreboardState'
 import { penaltyTypeLabel } from '@/data/penaltyCatalog'
@@ -29,15 +34,45 @@ import TimeInput from '@/components/controls/TimeInput.vue'
 import ControlsShell from '@/components/controls/ControlsShell.vue'
 import ControlsMatchEndCard from '@/components/controls/ControlsMatchEndCard.vue'
 import ControlsOperatorLinks from '@/components/controls/ControlsOperatorLinks.vue'
+import ControlsOverlayGraphicButtons from '@/components/controls/ControlsOverlayGraphicButtons.vue'
+import ControlsStatHint from '@/components/controls/ControlsStatHint.vue'
 import TeamLogoField from '@/components/TeamLogoField.vue'
 import ControlsRosterPanel from '@/sports/hockey/controls/HockeyRosterPanel.vue'
 import ControlsGoalsPanel from '@/sports/hockey/controls/HockeyGoalsPanel.vue'
 import ControlsPenaltiesPanel from '@/sports/hockey/controls/HockeyPenaltiesPanel.vue'
+import {
+  addHockeyTimeout,
+  canUseHockeyTimeout,
+  formatPowerPlay,
+  hockeyTimeoutsUsedInPeriod,
+  opportunitiesFromPenaltyChange,
+  recordPowerPlayGoal,
+  retractPowerPlayGoal,
+  undoLastHockeyTimeout,
+} from '@/sports/hockey/actions'
+import { HOCKEY_TIMEOUTS_PER_PERIOD } from '@/sports/hockey/state'
+import { useOverlayGraphicControls } from '@/composables/useOverlayGraphicControls'
+
+const shotHints = {
+  pp: 'Power play: goles en superioridad / oportunidades.',
+  tm: 'Tiempo muerto: 1 por equipo en cada periodo. Al marcarlo se pausa el reloj.',
+  shot: 'Tiro al arco sin contacto del arquero.',
+  save: 'El arquero de este equipo detuvo el tiro.',
+} as const
 
 const route = useRoute()
 const router = useRouter()
 const store = useScoreboardStore()
 const auth = useAuthStore()
+const {
+  overlayGraphic,
+  showLineupToggle,
+  showStatsToggle,
+  statsOn,
+  toggleLineup,
+  toggleStats,
+  applyFinalGraphic,
+} = useOverlayGraphicControls()
 const sportModule = computed(() => getSportModule(store.state.sport))
 const maxPeriods = computed(() => sportModule.value.clock.periods)
 
@@ -60,6 +95,7 @@ const copied = ref<string | null>(null)
 const hydrated = ref(false)
 const advancing = ref(false)
 const finishing = ref(false)
+const saving = ref(false)
 const advanceError = ref<string | null>(null)
 const tournamentContext = ref<{ tournamentId: string; court: string } | null>(null)
 const hasNextMatch = ref(false)
@@ -89,12 +125,12 @@ const dockPenaltyTeams = computed(() => {
     {
       key: 'local' as const,
       name: store.state.localTeam,
-      penalties: store.state.penaltiesLocal,
+      penalties: store.currentDisplayPenalties('local', clockNow.value),
     },
     {
       key: 'visit' as const,
       name: store.state.visitTeam,
-      penalties: store.state.penaltiesVisit,
+      penalties: store.currentDisplayPenalties('visit', clockNow.value),
     },
   ]
   return teams
@@ -411,7 +447,9 @@ function penaltyPlayerLabel(team: 'local' | 'visit', penalty: TeamPenalty): stri
 }
 
 function markGoal(team: 'local' | 'visit'): void {
-  store.markGoal(team)
+  const goalId = store.markGoal(team)
+  const powerPlayGoal = recordPowerPlayGoal(store.state, team, goalId)
+  if (powerPlayGoal) store.patch(powerPlayGoal)
 
   const against = team === 'local' ? 'visit' : 'local'
   const penalties =
@@ -423,6 +461,53 @@ function markGoal(team: 'local' | 'visit'): void {
   selectedPenaltyId.value = penalties[0]?.id ?? ''
   powerPlayModalOpen.value = true
 }
+
+function undoGoal(team: 'local' | 'visit'): void {
+  const lastGoal = [...store.state.goals].reverse().find((goal) => goal.team === team)
+  store.removeLastGoal(team)
+  if (!lastGoal) return
+  const retracted = retractPowerPlayGoal(store.state, lastGoal.id)
+  if (retracted) store.patch(retracted)
+}
+
+function takeTimeout(team: 'local' | 'visit'): void {
+  const next = addHockeyTimeout(store.state, team)
+  if (next) store.patch(next)
+}
+
+function undoTimeout(team: 'local' | 'visit'): void {
+  const next = undoLastHockeyTimeout(store.state, team)
+  if (next) store.patch(next)
+}
+
+const prevPenaltyCounts = ref<{ local: number; visit: number } | null>(null)
+
+watch(
+  () =>
+    [
+      store.state.penaltiesLocal.length,
+      store.state.penaltiesVisit.length,
+      hydrated.value,
+      store.state.sport,
+    ] as const,
+  ([local, visit, isHydrated, sport]) => {
+    if (!isHydrated || sport !== 'hockey') {
+      prevPenaltyCounts.value = isHydrated ? { local, visit } : null
+      return
+    }
+    const prev = prevPenaltyCounts.value
+    prevPenaltyCounts.value = { local, visit }
+    if (!prev) return
+    const next = opportunitiesFromPenaltyChange(
+      store.state,
+      prev.local,
+      prev.visit,
+      local,
+      visit,
+    )
+    if (next) store.patch(next)
+  },
+)
 
 function keepPowerPlayPenalties(): void {
   powerPlayModalOpen.value = false
@@ -607,6 +692,39 @@ async function goToNextMatch(): Promise<void> {
   }
 }
 
+async function saveCurrentMatch(): Promise<void> {
+  if (!hydrated.value || saving.value || store.state.matchSaveLocked) return
+  const organizerId = auth.profile?.id
+  if (!organizerId) {
+    message.warning('Inicia sesión para guardar el partido.')
+    return
+  }
+  saving.value = true
+  try {
+    const liveClock = store.currentDisplayClock()
+    const snapshot = store.state.intermissionActive
+      ? { ...store.state, intermissionTime: liveClock, isPaused: true, matchSaveLocked: false }
+      : { ...store.state, timeGame: liveClock, isPaused: true, matchSaveLocked: false }
+    await saveMatchSnapshot(organizerId, snapshot, matchId.value || null)
+    store.patch({ matchSaveLocked: true })
+    message.success(
+      'Partido guardado. Reinicia el marcador para empezar otro en esta mesa.',
+    )
+  } catch (err) {
+    message.error(
+      err instanceof Error ? err.message : 'No se pudo guardar el partido.',
+    )
+  } finally {
+    saving.value = false
+  }
+}
+
+function resetCurrentMatch(): void {
+  if (!hydrated.value || saving.value || finishing.value) return
+  store.patch(resetScoreboardPlay(store.state))
+  message.success('Marcador en 0. Ya puedes jugar y guardar un partido nuevo.')
+}
+
 async function finishCurrentMatch(): Promise<void> {
   if (!matchId.value || finishing.value) return
 
@@ -623,6 +741,7 @@ async function finishCurrentMatch(): Promise<void> {
   }
 
   try {
+    applyFinalGraphic()
     store.syncElapsedAndPause()
     const tm = await fetchTournamentMatchByMatchId(matchId.value)
     if (tm) {
@@ -717,6 +836,9 @@ watch(
     rosterVisit: store.state.rosterVisit,
     penaltiesLocal: penaltySignature(store.state.penaltiesLocal),
     penaltiesVisit: penaltySignature(store.state.penaltiesVisit),
+    hockeyTimeouts: store.state.hockeyTimeouts,
+    hockeyPowerPlayOpportunities: store.state.hockeyPowerPlayOpportunities,
+    hockeyPowerPlayGoals: store.state.hockeyPowerPlayGoals,
     manualClock: store.state.isPaused ? store.state.timeGame : null,
   }),
   () => {
@@ -838,13 +960,44 @@ onUnmounted(() => {
                     @update:value="(v: string) => store.setTeamColors(v, store.state.visitColor)"
                   />
                   <div class="controls__score-controls">
-                    <a-button size="large" @click="store.removeLastGoal('local')">−</a-button>
+                    <a-button size="large" @click="undoGoal('local')">−</a-button>
                     <span class="controls__score">{{ store.state.goalLocal }}</span>
                     <a-button type="primary" size="large" @click="markGoal('local')">+</a-button>
                   </div>
                   <div v-if="sportModule.features.shots" class="controls__shot-rows">
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Tiro</span>
+                      <ControlsStatHint label="PP" :hint="shotHints.pp" />
+                      <span class="controls__shot-count">
+                        {{ formatPowerPlay(store.state, 'local') }}
+                      </span>
+                    </div>
+                    <div class="controls__shot-row">
+                      <ControlsStatHint label="TM" :hint="shotHints.tm" />
+                      <div class="controls__shot-controls">
+                        <a-button
+                          size="small"
+                          :disabled="hockeyTimeoutsUsedInPeriod(store.state, 'local') === 0"
+                          @click="undoTimeout('local')"
+                        >
+                          −
+                        </a-button>
+                        <span class="controls__shot-count">
+                          {{ hockeyTimeoutsUsedInPeriod(store.state, 'local') }}/{{
+                            HOCKEY_TIMEOUTS_PER_PERIOD
+                          }}
+                        </span>
+                        <a-button
+                          size="small"
+                          type="primary"
+                          :disabled="!canUseHockeyTimeout(store.state, 'local')"
+                          @click="takeTimeout('local')"
+                        >
+                          +
+                        </a-button>
+                      </div>
+                    </div>
+                    <div class="controls__shot-row">
+                      <ControlsStatHint label="Tiro" :hint="shotHints.shot" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -864,7 +1017,7 @@ onUnmounted(() => {
                       </div>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Atajada (arquero)</span>
+                      <ControlsStatHint label="Atajada (arquero)" :hint="shotHints.save" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -934,13 +1087,44 @@ onUnmounted(() => {
                     @update:value="(v: string) => store.setTeamColors(store.state.localColor, v)"
                   />
                   <div class="controls__score-controls">
-                    <a-button size="large" @click="store.removeLastGoal('visit')">−</a-button>
+                    <a-button size="large" @click="undoGoal('visit')">−</a-button>
                     <span class="controls__score">{{ store.state.goalVisit }}</span>
                     <a-button type="primary" size="large" @click="markGoal('visit')">+</a-button>
                   </div>
                   <div v-if="sportModule.features.shots" class="controls__shot-rows">
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Tiro</span>
+                      <ControlsStatHint label="PP" :hint="shotHints.pp" />
+                      <span class="controls__shot-count">
+                        {{ formatPowerPlay(store.state, 'visit') }}
+                      </span>
+                    </div>
+                    <div class="controls__shot-row">
+                      <ControlsStatHint label="TM" :hint="shotHints.tm" />
+                      <div class="controls__shot-controls">
+                        <a-button
+                          size="small"
+                          :disabled="hockeyTimeoutsUsedInPeriod(store.state, 'visit') === 0"
+                          @click="undoTimeout('visit')"
+                        >
+                          −
+                        </a-button>
+                        <span class="controls__shot-count">
+                          {{ hockeyTimeoutsUsedInPeriod(store.state, 'visit') }}/{{
+                            HOCKEY_TIMEOUTS_PER_PERIOD
+                          }}
+                        </span>
+                        <a-button
+                          size="small"
+                          type="primary"
+                          :disabled="!canUseHockeyTimeout(store.state, 'visit')"
+                          @click="takeTimeout('visit')"
+                        >
+                          +
+                        </a-button>
+                      </div>
+                    </div>
+                    <div class="controls__shot-row">
+                      <ControlsStatHint label="Tiro" :hint="shotHints.shot" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -960,7 +1144,7 @@ onUnmounted(() => {
                       </div>
                     </div>
                     <div class="controls__shot-row">
-                      <span class="controls__shot-label">Atajada (arquero)</span>
+                      <ControlsStatHint label="Atajada (arquero)" :hint="shotHints.save" />
                       <div class="controls__shot-controls">
                         <a-button
                           size="small"
@@ -1008,8 +1192,6 @@ onUnmounted(() => {
               </div>
               <p class="controls__score-hint">
                 El botón <strong>+</strong> marca el gol y captura el minuto del reloj. Completa autor y asistencia en <strong>Goles</strong>.
-                <strong>Tiro</strong> = al arco sin contacto del arquero.
-                <strong>Atajada</strong> = el arquero de ese equipo detuvo el tiro.
                 Si el rival tiene una penalidad activa, se te preguntará si corresponde liberar al jugador.
               </p>
               <div
@@ -1076,14 +1258,24 @@ onUnmounted(() => {
                         {{ store.state.isPaused ? 'En pausa' : 'En juego' }}
                       </template>
                     </p>
-                    <a-button
-                      class="controls__clock-toggle"
-                      size="large"
-                      :type="store.state.isPaused ? 'primary' : 'default'"
-                      @click="store.togglePause()"
-                    >
-                      {{ store.state.isPaused ? 'Reanudar' : 'Pausar' }}
-                    </a-button>
+                    <div class="controls__clock-actions">
+                      <a-button
+                        class="controls__clock-toggle"
+                        size="large"
+                        :type="store.state.isPaused ? 'primary' : 'default'"
+                        @click="store.togglePause()"
+                      >
+                        {{ store.state.isPaused ? 'Reanudar' : 'Pausar' }}
+                      </a-button>
+                      <ControlsOverlayGraphicButtons
+                        :show-lineup="showLineupToggle"
+                        :show-stats="showStatsToggle"
+                        :lineup-on="overlayGraphic === 'lineup'"
+                        :stats-on="statsOn"
+                        @toggle-lineup="toggleLineup"
+                        @toggle-stats="toggleStats"
+                      />
+                    </div>
                   </div>
 
                   <div class="controls__clock-panels">
@@ -1257,9 +1449,13 @@ onUnmounted(() => {
               :has-next-match="hasNextMatch"
               :advancing="advancing"
               :finishing="finishing"
+              :saving="saving"
+              :save-locked="store.state.matchSaveLocked"
               :advance-error="advanceError"
               @next="goToNextMatch"
               @finish="finishCurrentMatch"
+              @save="saveCurrentMatch"
+              @reset="resetCurrentMatch"
             />
           </div>
         </a-tab-pane>
@@ -1346,6 +1542,15 @@ onUnmounted(() => {
         >
           <span class="controls__dock-clock-label">{{ dockClockLabel }}</span>
           <span class="controls__dock-clock-time">{{ dockClockTime }}</span>
+          <ControlsOverlayGraphicButtons
+            dock
+            :show-lineup="showLineupToggle"
+            :show-stats="showStatsToggle"
+            :lineup-on="overlayGraphic === 'lineup'"
+            :stats-on="statsOn"
+            @toggle-lineup="toggleLineup"
+            @toggle-stats="toggleStats"
+          />
         </aside>
 
         <aside
@@ -1786,15 +1991,6 @@ onUnmounted(() => {
   gap: 0.5rem;
 }
 
-.controls__shot-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.65;
-  min-width: 4.5rem;
-}
-
 .controls__goalkeeper {
   display: flex;
   justify-content: flex-end;
@@ -2037,6 +2233,31 @@ onUnmounted(() => {
 .controls__clock-toggle {
   width: min(100%, 9.5rem);
   margin-top: 0.25rem;
+}
+
+.controls__clock-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.controls__clock-actions .controls__clock-toggle {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: 9.5rem;
+  margin-top: 0;
+  height: auto;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.controls__clock-actions:has(.controls__overlay-btns) .controls__clock-toggle {
+  max-width: none;
 }
 
 .controls__clock-panels {

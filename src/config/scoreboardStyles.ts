@@ -3,7 +3,8 @@
 import { parseSportId, type SportId } from '@/types/sport'
 
 export type TvScoreboardStyle = 'classic' | 'classic-light' | 'arena'
-export type OverlayScoreboardStyle = 'bug'
+export type OverlayScoreboardStyle = 'bug' | 'compact'
+export type OverlayCompactAlign = 'left' | 'center' | 'right'
 
 export interface ScoreboardStyleOption<T extends string> {
   id: T
@@ -13,6 +14,25 @@ export interface ScoreboardStyleOption<T extends string> {
 
 export const DEFAULT_TV_SCOREBOARD_STYLE: TvScoreboardStyle = 'classic'
 export const DEFAULT_OVERLAY_SCOREBOARD_STYLE: OverlayScoreboardStyle = 'bug'
+export const DEFAULT_OVERLAY_COMPACT_ALIGN: OverlayCompactAlign = 'center'
+
+export const OVERLAY_COMPACT_ALIGN_OPTIONS: ScoreboardStyleOption<OverlayCompactAlign>[] = [
+  {
+    id: 'left',
+    label: 'Izquierda',
+    description: 'Marcador compacto pegado al margen izquierdo.',
+  },
+  {
+    id: 'center',
+    label: 'Centro',
+    description: 'Marcador compacto centrado (por defecto).',
+  },
+  {
+    id: 'right',
+    label: 'Derecha',
+    description: 'Marcador compacto pegado al margen derecho.',
+  },
+]
 
 export const TV_SCOREBOARD_STYLES: ScoreboardStyleOption<TvScoreboardStyle>[] = [
   {
@@ -39,6 +59,12 @@ export const OVERLAY_SCOREBOARD_STYLES: ScoreboardStyleOption<OverlayScoreboardS
     label: 'Bug de transmisión',
     description: 'Barra compacta tipo broadcast para OBS (fondo transparente).',
   },
+  {
+    id: 'compact',
+    label: 'Compacto',
+    description:
+      'Misma altura que el bug, más corto: logos, 3 letras, periodo, reloj y goles. En fútbol mantiene las amarillas.',
+  },
 ]
 
 export function isTvScoreboardStyle(value: unknown): value is TvScoreboardStyle {
@@ -55,6 +81,14 @@ export function normalizeTvScoreboardStyle(value: unknown): TvScoreboardStyle {
 
 export function normalizeOverlayScoreboardStyle(value: unknown): OverlayScoreboardStyle {
   return isOverlayScoreboardStyle(value) ? value : DEFAULT_OVERLAY_SCOREBOARD_STYLE
+}
+
+export function isOverlayCompactAlign(value: unknown): value is OverlayCompactAlign {
+  return value === 'left' || value === 'center' || value === 'right'
+}
+
+export function normalizeOverlayCompactAlign(value: unknown): OverlayCompactAlign {
+  return isOverlayCompactAlign(value) ? value : DEFAULT_OVERLAY_COMPACT_ALIGN
 }
 
 export function isArenaTvStyle(style: TvScoreboardStyle): boolean {
